@@ -21,7 +21,10 @@ conf="$here/../.tmux.conf"
 # NOT touch any live tmux session — and read back the parsed prefix-v binding.
 sock="vlv-bind-$$"
 tmux -L "$sock" -f "$conf" new-session -d -x 200 -y 50 2>/dev/null
-binding=$(tmux -L "$sock" list-keys -T prefix 2>/dev/null | grep -- 'tmux-valvonta-popup' || true)
+keys=$(tmux -L "$sock" list-keys -T prefix 2>/dev/null | grep -- 'tmux-valvonta-popup' || true)
+# prefix-v (per repo) and prefix-V (workspace) both call the launcher.
+binding=$(printf '%s\n' "$keys" | grep -v -- '--workspace' || true)
+ws_binding=$(printf '%s\n' "$keys" | grep -- '--workspace' || true)
 tmux -L "$sock" kill-server 2>/dev/null || true
 
 assert_contains "$binding" "if-shell" "prefix-v is a toggle (if-shell)"
@@ -39,5 +42,15 @@ case "$binding" in
   *) launcher_format="absent" ;;
 esac
 assert_eq "$launcher_format" "absent" "launcher receives no #{...} argument"
+
+# prefix-V: the workspace popup, same hide/show toggle, no format handed over.
+assert_contains "$ws_binding" " V " "prefix-V is bound"
+assert_contains "$ws_binding" "detach-client" "inside the float -> detach (hide)"
+assert_contains "$ws_binding" "tmux-valvonta-popup --workspace" "opens the workspace popup"
+case "$ws_binding" in
+  *"tmux-valvonta-popup"*"#{"*) ws_format="present" ;;
+  *) ws_format="absent" ;;
+esac
+assert_eq "$ws_format" "absent" "workspace launcher receives no #{...} argument"
 
 pass

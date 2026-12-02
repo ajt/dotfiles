@@ -2,10 +2,22 @@
 # Summon valvonta in a tmux display-popup, scoped to the canonical main repo
 # of the window it was launched from. Invoked by `bind v` in ~/.tmux.conf.
 #
-# Usage: tmux-valvonta-popup [start-dir]   (start-dir defaults to $PWD)
+# Usage: tmux-valvonta-popup [start-dir]        (start-dir defaults to $PWD)
+#        tmux-valvonta-popup --workspace [DIR]  one dashboard for every repo
+#                                               directly inside DIR (prefix + V)
+# With --workspace and no DIR, the folder comes from the tmux option
+# @valvonta_workspace (set -g @valvonta_workspace ~/Projects/acme), then from
+# $VALVONTA_WORKSPACE.
 set -euo pipefail
 
-start_dir="${1:-$PWD}"
+workspace_mode=0
+if [ "${1:-}" = "--workspace" ]; then
+  workspace_mode=1
+  workspace_dir="${2:-}"
+  start_dir="$PWD"
+else
+  start_dir="${1:-$PWD}"
+fi
 
 # Print a message, wait for a single keypress, then exit 0 so display-popup -E
 # closes cleanly. In a popup the command's stdin is the pane's tty, so the read
@@ -19,10 +31,57 @@ hint() {
   exit 0
 }
 
-cd "$start_dir" 2>/dev/null || hint "valvonta: cannot enter $start_dir"
+# Attach to the persistent session, creating it first if needed:
+#   * status off — the session's own status bar is redundant inside the popup and
+#     is what made it look like a nested tmux ("a tiny new window"); hiding it
+#     also gives valvonta the full popup height.
+#   * -c "$HOME" — keep valvonta's OWN pane out of any worktree dir, so it never
+#     shows up in valvonta's worktree->window map (which scans all panes server-
+#     wide) and `j` never targets the popup itself.
+#   * --tmux-popup — tells valvonta that `j` should jump in the underlying session
+#     and then detach this popup, so you land on the target window.
+# Detaching (the prefix key, or `j`) hides it; `q` quits valvonta and ends the
+# session. tmux commands work inside a display-popup even with $TMUX set.
+open_session() { # <session-name> <valvonta scope args, already shell-quoted>
+  if ! tmux has-session -t "=$1" 2>/dev/null; then
+    tmux new-session -d -s "$1" -c "$HOME" "valvonta --no-title --tmux-popup $2"
+    tmux set-option -t "$1" status off
+  fi
+  exec tmux attach-session -t "$1"
+}
+
+# A stable, readable session name: slug of the folder name plus a cksum of the
+# full path, which disambiguates same-named folders in different locations.
+session_name() { # <prefix> <path>
+  local slug hash
+  slug=$(printf '%s' "$(basename "$2")" | tr -cs 'A-Za-z0-9_' '-' | sed 's/^-//; s/-$//')
+  hash=$(printf '%s' "$2" | cksum | cut -d' ' -f1)
+  printf '%s-%s-%s' "$1" "$slug" "$hash"
+}
 
 command -v valvonta >/dev/null 2>&1 \
   || hint "valvonta: not installed — 'uv tool install valvonta' (or pipx install valvonta)."
+
+if [ "$workspace_mode" = 1 ]; then
+  [ -n "$workspace_dir" ] \
+    || workspace_dir="$(tmux show-option -gqv @valvonta_workspace 2>/dev/null || true)"
+  [ -n "$workspace_dir" ] || workspace_dir="${VALVONTA_WORKSPACE:-}"
+  [ -n "$workspace_dir" ] || hint "valvonta: no workspace folder set.
+Add to ~/.tmux.conf:   set -g @valvonta_workspace ~/Projects/acme
+   or export:          VALVONTA_WORKSPACE=~/Projects/acme"
+  # Expand a leading ~ (tmux options and env values arrive unexpanded).
+  case "$workspace_dir" in
+    "~") workspace_dir="$HOME" ;;
+    "~/"*) workspace_dir="$HOME/${workspace_dir#"~/"}" ;;
+  esac
+  [ -d "$workspace_dir" ] || hint "valvonta: workspace folder $workspace_dir does not exist."
+  workspace_dir="$(cd "$workspace_dir" && pwd -P)"
+  # vlv-ws-*: its own session, so it never collides with a repo's popup and
+  # still matches the vlv-* toggle in .tmux.conf.
+  open_session "$(session_name vlv-ws "$workspace_dir")" "--workspace \"$workspace_dir\""
+fi
+
+cd "$start_dir" 2>/dev/null || hint "valvonta: cannot enter $start_dir"
 
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 \
   || hint "valvonta: $start_dir is not inside a git repository."
@@ -35,39 +94,7 @@ git rev-parse --is-inside-work-tree >/dev/null 2>&1 \
 main_root="$(git worktree list --porcelain | awk 'NR==1{sub(/^worktree /,""); print}')"
 [ -n "$main_root" ] || hint "valvonta: could not resolve the repo root for $start_dir."
 
-# Mirror valvonta's own config resolution so we show the hint (not a content-less
-# dashboard) exactly when valvonta would have errored.
-repo_name="$(basename "$main_root")"
-if [ ! -f "$main_root/valvonta.toml" ] \
-   && [ ! -f "$HOME/.config/valvonta/$repo_name.toml" ]; then
-  hint "valvonta: no config for '$repo_name'.
-Create  $main_root/valvonta.toml
-   or    ~/.config/valvonta/$repo_name.toml
-(see valvonta.example.toml in the valvonta repo)."
-fi
-
-# Persistent per-project session: a stable name from the canonical root, so
-# every worktree of a repo shares one instance. slug is human-readable; the
-# cksum of the full path disambiguates same-named repos in different locations.
-slug=$(printf '%s' "$repo_name" | tr -cs 'A-Za-z0-9_' '-' | sed 's/^-//; s/-$//')
-hash=$(printf '%s' "$main_root" | cksum | cut -d' ' -f1)
-session="vlv-${slug}-${hash}"
-
-# Attach-or-create, but split from a bare `new-session -A` so we can configure
-# the session before the popup attaches:
-#   * status off — the session's own status bar is redundant inside the popup and
-#     is what made it look like a nested tmux ("a tiny new window"); hiding it
-#     also gives valvonta the full popup height.
-#   * -c "$HOME" — keep valvonta's OWN pane out of any worktree dir, so it never
-#     shows up in valvonta's worktree->window map (which scans all panes server-
-#     wide) and `j` never targets the popup itself.
-#   * --tmux-popup — tells valvonta that `j` should jump in the underlying session
-#     and then detach this popup, so you land on the target window.
-# Detaching (prefix v, or `j`) hides it; `q` quits valvonta and ends the session.
-# tmux commands work inside a display-popup even with $TMUX set (no `env -u TMUX`).
-if ! tmux has-session -t "=$session" 2>/dev/null; then
-  tmux new-session -d -s "$session" -c "$HOME" \
-    "valvonta --no-title --tmux-popup --repo \"$main_root\""
-  tmux set-option -t "$session" status off
-fi
-exec tmux attach-session -t "$session"
+# No config check: valvonta runs on built-in defaults for a repo that has none.
+# Persistent per-project session, named from the canonical root so every
+# worktree of a repo shares one instance.
+open_session "$(session_name vlv "$main_root")" "--repo \"$main_root\""

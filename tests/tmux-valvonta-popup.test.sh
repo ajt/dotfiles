@@ -3,6 +3,7 @@
 # attach-or-create: `tmux has-session -t =vlv-<slug>-<hash>`; if absent,
 # `new-session -d -s <name> -c $HOME "valvonta --no-title --tmux-popup --repo
 # <root>"` + `set-option <name> status off`; then always `attach-session`.
+# `--workspace [DIR]` does the same with a vlv-ws-* session and --workspace DIR.
 # Its failure paths print a stay-open hint.
 # Strategy: real throwaway git repos (no git stubbing) + a `tmux` stub that
 # records its args (has-session exits TMUX_STUB_HAS_SESSION, default 1 = "no
@@ -111,12 +112,12 @@ sess_wt=$(awk '/^new-session/{print $4}' "$rec")
 assert_contains "$(cat "$rec")" "valvonta --no-title --tmux-popup --repo \"$sandbox/main\"" "worktree -> main repo resolution"
 assert_eq "$sess_wt" "$sess_repo" "same session name from the repo and its worktree"
 
-# case 5: git repo but no config -> hint, tmux never invoked
+# case 5: git repo with no config -> still launches (valvonta has built-in
+# defaults for a repo without a valvonta.toml)
 : >"$rec"
 mkrepo "$sandbox/noconf"
-out=$(run "$sandbox/noconf" "$PATH_WITH")
-assert_contains "$out" "no config for" "missing config -> hint"
-assert_empty "$(cat "$rec")" "missing config -> tmux not invoked"
+run "$sandbox/noconf" "$PATH_WITH" >/dev/null
+assert_contains "$(cat "$rec")" "valvonta --no-title --tmux-popup --repo \"$sandbox/noconf\"" "no config -> launches on defaults"
 
 # case 6: XDG user config -> launches the session
 : >"$rec"
@@ -134,5 +135,50 @@ mkrepo "$sandbox/has space"
 : >"$sandbox/has space/valvonta.toml"
 run "$sandbox/has space" "$PATH_WITH" >/dev/null
 assert_contains "$(cat "$rec")" "valvonta --no-title --tmux-popup --repo \"$sandbox/has space\"" "path with spaces stays one --repo argument"
+
+# --- workspace mode ---------------------------------------------------------
+runws() { # <path> <has-session-exit> [launcher args after --workspace...]
+  local path="$1" has="$2"; shift 2
+  env HOME="$sandbox/home" PATH="$path" TMUX_STUB_HAS_SESSION="$has" \
+    VALVONTA_WORKSPACE="${WS_ENV:-}" \
+    "$bash_bin" "$script" --workspace "$@" </dev/null 2>&1
+}
+
+# case 8: explicit workspace dir -> its own vlv-ws-* session, --workspace scope,
+# and no git repo needed in the launching dir
+mkdir -p "$sandbox/acme ws/portal"
+: >"$rec"
+runws "$PATH_WITH" 1 "$sandbox/acme ws" >/dev/null
+got=$(cat "$rec")
+assert_contains "$got" "new-session -d -s vlv-ws-acme-ws-" "workspace -> its own vlv-ws-* session"
+assert_contains "$got" "valvonta --no-title --tmux-popup --workspace \"$sandbox/acme ws\"" "workspace path stays one argument"
+assert_ok grep -Eq 'set-option -t vlv-ws-acme-ws-.* status off' "$rec"
+assert_contains "$got" "attach-session -t vlv-ws-acme-ws-" "workspace -> attaches"
+assert_eq "$(grep -c -- '--repo' "$rec")" "0" "workspace -> never falls through to repo mode"
+
+# case 8b: existing workspace session -> attach only
+: >"$rec"
+runws "$PATH_WITH" 0 "$sandbox/acme ws" >/dev/null
+assert_eq "$(grep -c '^new-session' "$rec")" "0" "existing workspace session -> not re-created"
+
+# case 9: no dir argument -> falls back to $VALVONTA_WORKSPACE, expanding ~
+# (the tmux stub prints nothing for show-option, i.e. the option is unset)
+mkdir -p "$sandbox/home/Projects/acme"
+: >"$rec"
+WS_ENV='~/Projects/acme' runws "$PATH_WITH" 1 >/dev/null
+assert_contains "$(cat "$rec")" "show-option -gqv @valvonta_workspace" "tmux option is consulted first"
+assert_contains "$(cat "$rec")" "--workspace \"$sandbox/home/Projects/acme\"" "env fallback with ~ expanded"
+
+# case 10: nothing configured -> hint, no session
+: >"$rec"
+out=$(runws "$PATH_WITH" 1)
+assert_contains "$out" "no workspace folder set" "unset workspace -> hint"
+assert_eq "$(grep -c '^new-session' "$rec")" "0" "unset workspace -> no session"
+
+# case 11: workspace folder missing -> hint, no session
+: >"$rec"
+out=$(runws "$PATH_WITH" 1 "$sandbox/nope")
+assert_contains "$out" "does not exist" "missing workspace folder -> hint"
+assert_eq "$(grep -c '^new-session' "$rec")" "0" "missing workspace folder -> no session"
 
 pass
