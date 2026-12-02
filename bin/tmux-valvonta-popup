@@ -67,8 +67,9 @@ if [ "$workspace_mode" = 1 ]; then
     || workspace_dir="$(tmux show-option -gqv @valvonta_workspace 2>/dev/null || true)"
   [ -n "$workspace_dir" ] || workspace_dir="${VALVONTA_WORKSPACE:-}"
   [ -n "$workspace_dir" ] || hint "valvonta: no workspace folder set.
-Add to ~/.tmux.conf:   set -g @valvonta_workspace ~/Projects/acme
-   or export:          VALVONTA_WORKSPACE=~/Projects/acme"
+Add to ~/.tmux.conf.local:   set -g @valvonta_workspace ~/Projects/acme
+then reload tmux (prefix + r).
+(\$VALVONTA_WORKSPACE also works, but only if the tmux server was started with it.)"
   # Expand a leading ~ (tmux options and env values arrive unexpanded).
   case "$workspace_dir" in
     "~") workspace_dir="$HOME" ;;
