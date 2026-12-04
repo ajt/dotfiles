@@ -91,9 +91,24 @@ tabs, `-` `_` `|` to split, `h` `j` `k` `l` to move, `H` `J` `K` `L` to resize,
 `TMUX_NEW_WINDOW_DIR` in `~/.extra` doesn't reach the Rex server, which the app
 starts. `R` opens the focused agent's last reply in the reader, as in tmux.
 `i` stands in for valvonta's issue list (below). The other tmux-only extras
-have no Rex version: agent state on the tabs (Rex shows agent status itself),
-`prefix C-r` (the *Open in Reader* Quick Action does the same), the worktree
-notice (`prefix b`) and `prefix y`.
+have no Rex version: `prefix C-r` (the *Open in Reader* Quick Action does the
+same), the worktree notice (`prefix b`) and `prefix y`.
+
+Agent state on the tabs needs no hooks in Rex. Claude Code reports its own
+state to Rex (the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status.md),
+OSC 7501), so `bin/claude-tmux-state` stays tmux-only. Rex marks the tab with
+a small dot, marks the session in the picker (`ctrl+b s`), and lists every tab
+that needs you in the Activity sidebar (`ctrl+b a`). Subagents and background
+shells show as their own entries while they run. macOS notifications, the Dock
+badge and sounds for each state are under Settings → Notifications → Program
+Activity.
+
+The dot is easy to miss, so `.config/rex/tab-status.lua` also puts a glyph in
+front of the tab's name: ⏳ working, ✋ waiting on a permission, ❓ waiting on
+an answer, ❌ error, ✅ done (until you look at the tab). `init.lua` starts it
+as a background `rex do --all` script whenever the config loads, because Rex
+sends no events to `init.lua` itself. If it stops, glyphs stay as they were
+until `prefix r` starts it again.
 
 `ctrl+b i` starts work on an issue. It lists the open issues of every repo
 checked out directly in your repos folder (`bin/cwork-issues`): `~/Projects`,

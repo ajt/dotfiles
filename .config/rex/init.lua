@@ -3,8 +3,12 @@
 -- Rex tabs, panes and sessions stand in for tmux windows, panes and sessions.
 -- tmux itself doesn't run inside Rex: both use ctrl+b, and the shell refuses to
 -- start it here (.functions). prefix i stands in for valvonta's issue list;
--- tmux's other extras (agent state on the tabs, clipboard reader C-r, worktree
--- notice b, y) have no Rex version.
+-- tmux's other extras (clipboard reader C-r, worktree notice b, y) have no Rex
+-- version. Agent state on the tabs: Claude Code reports its own state to Rex
+-- (Program Status Protocol, OSC 7501), and Rex shows it as a dot on the tab,
+-- in the session picker (prefix s) and in the Activity sidebar (prefix a).
+-- tab-status.lua, started at the bottom of this file, adds a glyph to the tab
+-- name so the state is as easy to see as it was in tmux.
 -- Apply an edit with `prefix r` or
 -- `rex config reload`; Rex does not watch this file. `rex config check` lists
 -- mistakes and `rex keymap` shows what the server loaded.
@@ -51,6 +55,7 @@ rex.bind("ctrl+b>ctrl+c", "session.new")
 rex.bind("ctrl+b>ctrl+f", "session.switch")
 rex.bind("ctrl+b>s", "session.switch")
 rex.bind("ctrl+b>shift+4", "session.rename")      -- $
+rex.bind("ctrl+b>a", "client.sidebar.activity.toggle")  -- every tab that needs you
 
 -- -- tabs (tmux windows) ------------------------------------------------------
 
@@ -269,3 +274,16 @@ rex.bind("ctrl+l", function(ctx, ev)
   end
   return false
 end)
+
+-- tab-status.lua puts each program's state in front of its tab name. Rex sends
+-- no events to this file, so it runs as a script of its own, restarted on
+-- every load so `prefix r` picks up an edit to it. --autostart=false: at
+-- server start, wait for this server rather than start another.
+rex.exec.start({ "/bin/sh", "-c", [[
+  f="$HOME/.config/rex/tab-status.lua"
+  [ -f "$f" ] || exit 0
+  PATH="$HOME/.local/bin:$PATH"
+  pkill -f 'rex .*do --all .*/tab-status[.]lua' 2>/dev/null  # [.]: can't match this sh
+  sleep 2
+  exec rex --autostart=false do --all "$f"
+]] }, { detach = true, stdout = false, stderr = false })

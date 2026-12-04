@@ -9,6 +9,10 @@
 # takes the state color, content inherits the pill fg) and @claude_pane (the
 # owning pane, so the `gc` tick can clear state when Claude dies) on the window
 # that owns $TMUX_PANE, then refreshes the status line. No-op outside tmux.
+#
+# tmux only, on purpose. In Rex, Claude Code reports its state to the terminal
+# itself (Program Status Protocol, OSC 7501), and each report replaces the
+# pane's record, so a report from these hooks would overwrite Claude's own.
 set -u
 
 ev=${1:-}
