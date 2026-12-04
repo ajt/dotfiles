@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# reader-session — open an agent session's last reply in the reader, by id.
+#
+#   reader-session claude|codex SESSION_ID
+#
+# Finds the transcript Claude Code (~/.claude/projects/<slug>/<id>.jsonl) or
+# Codex (~/.codex/sessions/YYYY/MM/DD/rollout-<ts>-<id>.jsonl) keeps for the
+# session and runs reader-last | reader-render on it, as tmux's prefix-R does
+# with the window's @agent_transcript. Rex's prefix-R (.config/rex/init.lua)
+# passes the id Rex records for resuming the pane's agent. A failure is one
+# "reader: ..." line on stderr and exit 1.
+# Runs outside any shell rc (from the Rex server), so PATH is set here.
+set -u
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
+die() { printf 'reader: %s\n' "$*" >&2; exit 1; }
+
+[ $# -eq 2 ] || die "usage: reader-session claude|codex SESSION_ID"
+kind=$1 id=$2
+case $id in ''|*[!A-Za-z0-9-]*) die "not a session id: $id" ;; esac
+
+case $kind in
+  claude) t=$(ls -t "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$id".jsonl 2>/dev/null | head -1) ;;
+  codex)  t=$(find "${CODEX_HOME:-$HOME/.codex}/sessions" -name "rollout-*-$id.jsonl" 2>/dev/null | head -1) ;;
+  *)      die "no reader for $kind sessions (Claude Code and Codex only)" ;;
+esac
+[ -n "$t" ] && [ -f "$t" ] || die "no transcript for $kind session $id"
+
+err=$(mktemp -t reader-err) || die "mktemp failed"
+trap 'rm -f "$err"' EXIT
+md=$("$dir/reader-last" "$t" 2>"$err") || die "$(head -1 "$err")"
+printf '%s\n' "$md" | "$dir/reader-render" -t "Agent reply" -T "$t" >/dev/null 2>"$err" \
+  || die "$(head -1 "$err")"

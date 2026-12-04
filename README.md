@@ -6,12 +6,13 @@ My macOS dotfiles. Originally forked from [paulirish/dotfiles](https://github.co
 
 - **zsh** config (no plugin managers — just Homebrew-installed plugins)
 - **tmux** config (minimal, vim-style navigation)
+- **Rex** config (`.config/rex/init.lua`) — tmux's core prefix chords for Rex tabs, panes and sessions; tmux itself stays out of Rex (see [Rex](#rex))
 - **vim** config (carried forward)
 - **git** config (with [delta](https://github.com/dandavison/delta) for diffs)
 - **Homebrew** formulae and casks
 - **macOS** defaults (curated, not the 500-line kitchen sink)
 - **Finder Quick Actions** (`services/`) — e.g. right-click → Copy Path, Open in Reader
-- **Agent reader view** — `prefix R` in tmux (or the *Open in Reader* Quick Action on copied text) opens Claude Code's or Codex's last reply as a Clearly-style HTML page with a persistent Style panel, highlights and a SwiftRead-style speed reader (`bin/reader-*`; guide: [`docs/reader-view.md`](docs/reader-view.md))
+- **Agent reader view** — `prefix R` in tmux or Rex (or the *Open in Reader* Quick Action on copied text) opens Claude Code's or Codex's last reply as a Clearly-style HTML page with a persistent Style panel, highlights and a SwiftRead-style speed reader (`bin/reader-*`; guide: [`docs/reader-view.md`](docs/reader-view.md))
 - Shell **aliases**, **exports**, and **functions**
 
 ## New machine setup
@@ -36,7 +37,10 @@ chmod +x symlink-setup.sh
 # 5. Apply macOS defaults
 sh .macos
 
-# 6. Restart terminal
+# 6. If you use Rex: install its skill and session-start hook into Claude Code and Codex
+rex skill setup
+
+# 7. Restart terminal
 ```
 
 ## Updating an existing machine
@@ -61,6 +65,7 @@ What each kind of change needs (this is what the command decides for you):
 |---|---|
 | `.zshrc`, `.aliases`, `.exports`, `.functions`, `.vimrc`, `.gitconfig` | nothing — open a new shell |
 | `.tmux.conf` | `prefix r` (reload), or restart the tmux server |
+| `.config/rex/init.lua` | `prefix r` in Rex, or `rex config reload` (the updater runs it when a Rex server is up) |
 | `~/.extra` (yours, not in the repo) | open a new shell; restart tmux for `TMUX_NEW_WINDOW_DIR`, or apply `TMUX_SHOW_UTC` as described below |
 | a script in `bin/` | nothing — `~/bin` is a link to the directory |
 | a new `services/*.workflow` Quick Action | `./symlink-setup.sh` (links it and refreshes the Services menu) |
@@ -76,6 +81,44 @@ What each kind of change needs (this is what the command decides for you):
 entries it is missing (previous copy backed up first). `~/.extra`,
 `~/.gitconfig.local`, `~/.ssh/config` and `~/.codex/config.toml` are
 per-machine and never touched.
+
+## Rex
+
+`.config/rex/init.lua` gives [Rex](https://www.superlogical.com/rex/docs) the
+tmux prefix chords for what both have: after `ctrl+b`, `c` `n` `p` `1`–`9` for
+tabs, `-` `_` `|` to split, `h` `j` `k` `l` to move, `H` `J` `K` `L` to resize,
+`z`, `x`, `r` to reload and `e` to edit. `ctrl+b c` opens new tabs in `$HOME`:
+`TMUX_NEW_WINDOW_DIR` in `~/.extra` doesn't reach the Rex server, which the app
+starts. `R` opens the focused agent's last reply in the reader, as in tmux.
+`i` stands in for valvonta's issue list (below). The other tmux-only extras
+have no Rex version: agent state on the tabs (Rex shows agent status itself),
+`prefix C-r` (the *Open in Reader* Quick Action does the same), the worktree
+notice (`prefix b`) and `prefix y`.
+
+`ctrl+b i` starts work on an issue. It lists the open issues of every repo
+checked out directly in your repos folder (`bin/cwork-issues`): `~/Projects`,
+or the path on the first line of `~/.config/cwork/repos-dir`, a per-machine
+file kept out of this repo (Rex actions don't see shell variables), newest
+first, marking the ones that already have a branch; type to filter. Then
+pick a kickoff prompt: none, one from the `cwork` library (`cprompt names`;
+add your own with `cprompt new NAME`), or *Write your own…* for a one-off
+line. A tab opens in a Rex session named after the repo, without
+taking focus, and `cwork` makes the worktree there and starts Claude in it; if
+something fails, the tab keeps the error and a shell. A repo with no
+`make worktree-add` target gets a plain `git worktree` beside it, in
+`<repo>-worktrees/<branch>`, branched from `origin/dev`, or the default
+branch when there is no `dev`.
+
+tmux doesn't run inside Rex: both use `ctrl+b`, so Rex would take tmux's
+prefix. In a Rex pane the shell refuses `tmux`, `tmux new` and `tmux attach`
+(and `ta`); `tmux ls` and `tmux kill-server` still work, and `command tmux …`
+forces the rest. `cwork` and `cpull` (scripts in `bin/`) open their Claude
+session in a new Rex tab instead of a tmux window when run in a Rex pane;
+`CWORK_LAUNCH=tmux|rex|here` chooses explicitly.
+
+`rex skill setup` writes its Codex hook through the `~/.codex/hooks.json` link,
+so it is in `codex/hooks.json`; its Claude hook goes into the per-machine
+`~/.claude/settings.json`, so run `rex skill setup` on each new machine.
 
 ## Zsh plugins
 

@@ -8,7 +8,7 @@ Style panel, highlights, and a SwiftRead-style speed reader.
 
 | From | Do this | What is rendered |
 |---|---|---|
-| tmux, in a Claude Code or Codex window | `prefix R` | the last reply, from the agent's transcript (lossless) |
+| tmux or Rex, in a Claude Code or Codex window or pane | `prefix R` | the last reply, from the agent's transcript (lossless) |
 | tmux, after copying text | `prefix C-r` | the copy, looked up in the transcripts so the original Markdown is used; otherwise cleaned up as well as possible |
 | anywhere, after copying text | the **Open in Reader** Quick Action (give it a global shortcut, see below) | same as `prefix C-r` |
 | a shell | `reader-render < notes.md`, `pbpaste \| reader-clean \| reader-render`, `reader-last TRANSCRIPT \| reader-render` | the Markdown on stdin |
@@ -22,7 +22,9 @@ without opening; `-o FILE` chooses the output path.
 ### The session behind the page
 
 The two agent routes know which transcript the reply came from (`prefix R`
-from the window's `@agent_transcript`, the clipboard routes from the match),
+from the window's `@agent_transcript` in tmux, and in Rex from the session id
+Rex records to resume the pane's agent, via `reader-session`; the clipboard
+routes from the match),
 and pass it to `reader-render -T`. `reader-last --meta` reads the session out
 of it, and the page shows:
 
@@ -160,6 +162,7 @@ panel opens above the reader.
 | `bin/reader-clean` | lossy clean-up of copied terminal text |
 | `bin/clip-reader` | clipboard → `reader-match` or `reader-clean` → `reader-render` |
 | `bin/claude-tmux-state`, `bin/codex-tmux-hook` | stamp the transcript path on the tmux window for `prefix R` |
+| `bin/reader-session` | a session id → its transcript → `reader-last` → `reader-render`, for Rex's `prefix R` (`.config/rex/init.lua`) |
 | `services/Open in Reader.workflow` | the Quick Action, linked by `symlink-setup.sh` |
 
 Needs `pandoc` (in `brew.sh`) and the system `python3`. Nothing to install

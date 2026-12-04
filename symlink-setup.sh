@@ -66,6 +66,7 @@ done
 CONFIG_DIRS=(
   ghostty
   karabiner
+  rex
 )
 for dir in "${CONFIG_DIRS[@]}"; do
   link_into "$DOTFILES_DIR/.config/$dir" "$HOME/.config/$dir" ".config/$dir"

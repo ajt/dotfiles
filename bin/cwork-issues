@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# cwork-issues — the open GitHub issues of all your repos, as one JSON array.
+#
+#   cwork-issues
+#
+# Looks at every git checkout directly under the repos folder, asks gh for its
+# open issues (all repos at once), and prints them newest first:
+#   [{"repo","path","number","title","labels":[names],"updated","in_progress"}]
+# in_progress is true when the checkout has a local <prefix>/<num>-… (or
+# <prefix>/<num>) branch, which is what cwork creates. A repo gh can't read is
+# skipped with a line on stderr. Rex's ctrl+b i (.config/rex/init.lua) lists
+# these and starts `cwork` on the one you pick.
+#
+# The repos folder is $CWORK_REPOS_DIR, else the path on the first line of
+# ~/.config/cwork/repos-dir (a per-machine file, not in this repo; Rex actions
+# don't see your shell's variables), else ~/Projects.
+set -u
+# Rex actions run this with the Rex server's environment, not your shell's.
+export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+
+dir=${CWORK_REPOS_DIR:-}
+if [ -z "$dir" ] && [ -r "$HOME/.config/cwork/repos-dir" ]; then
+  IFS= read -r dir < "$HOME/.config/cwork/repos-dir" || true
+  case $dir in "~") dir=$HOME ;; "~/"*) dir=$HOME/${dir#"~/"} ;; esac
+fi
+dir=${dir:-$HOME/Projects}
+die() { printf 'cwork-issues: %s\n' "$*" >&2; exit 1; }
+
+repos=()
+for d in "$dir"/*/; do
+  d=${d%/}
+  [ -d "$d/.git" ] && repos+=("$d")    # main checkouts only (a worktree's .git is a file)
+done
+[ ${#repos[@]} -gt 0 ] || die "no git repos under $dir"
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/cwork-issues.XXXXXX") || die "mktemp failed"
+trap 'command rm -rf "$tmp"' EXIT
+
+pids=()
+i=0
+for d in "${repos[@]}"; do
+  ( cd "$d" && exec gh issue list --state open --limit 100 \
+      --json number,title,labels,updatedAt ) > "$tmp/$i.json" 2> "$tmp/$i.err" &
+  pids+=($!)
+  i=$((i + 1))
+done
+
+ok=0
+i=0
+for d in "${repos[@]}"; do
+  repo=${d##*/}
+  if wait "${pids[$i]}"; then
+    branches=$(git -C "$d" for-each-ref --format='%(refname:short)' refs/heads)
+    if jq --arg repo "$repo" --arg path "$d" --arg branches "$branches" '
+        ($branches | split("\n")) as $b
+        | map((.number | tostring) as $n
+              | {repo: $repo, path: $path, number, title,
+                 labels: [.labels[].name], updated: .updatedAt,
+                 in_progress: any($b[]; test("^[^/]+/" + $n + "(-|$)"))})
+      ' "$tmp/$i.json" > "$tmp/$i.out" 2> "$tmp/$i.err"; then
+      ok=$((ok + 1))
+    else
+      printf 'cwork-issues: %s: %s\n' "$repo" "$(head -1 "$tmp/$i.err")" >&2
+      command rm -f "$tmp/$i.out"
+    fi
+  else
+    msg=$(head -1 "$tmp/$i.err")
+    printf 'cwork-issues: %s: %s\n' "$repo" "${msg:-gh failed}" >&2
+  fi
+  i=$((i + 1))
+done
+
+[ "$ok" -gt 0 ] || exit 1
+jq -s 'add | sort_by(.updated) | reverse' "$tmp"/*.out

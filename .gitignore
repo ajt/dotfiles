@@ -18,6 +18,7 @@ __pycache__/
 .config/*
 !.config/ghostty/
 !.config/karabiner/
+!.config/rex/
 .config/karabiner/automatic_backups/
 .config/karabiner/assets/
 

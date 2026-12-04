@@ -1,0 +1,271 @@
+-- ~/.config/rex/init.lua — the prefix chords of ~/.tmux.conf, for Rex.
+--
+-- Rex tabs, panes and sessions stand in for tmux windows, panes and sessions.
+-- tmux itself doesn't run inside Rex: both use ctrl+b, and the shell refuses to
+-- start it here (.functions). prefix i stands in for valvonta's issue list;
+-- tmux's other extras (agent state on the tabs, clipboard reader C-r, worktree
+-- notice b, y) have no Rex version.
+-- Apply an edit with `prefix r` or
+-- `rex config reload`; Rex does not watch this file. `rex config check` lists
+-- mistakes and `rex keymap` shows what the server loaded.
+--
+-- Keys are written unshifted: `_` is shift+-, `|` is shift+\, `%` is shift+5.
+
+local terminal = "com.superlogical.terminal"
+local shell    = "com.superlogical.terminal.shell"
+
+-- -- prefix -------------------------------------------------------------------
+
+-- ctrl+b starts every sequence below, so it no longer reaches the terminal by
+-- itself. Press it twice to send one (tmux: bind C-b send-prefix).
+rex.bind("ctrl+b>ctrl+b", "pane.send_key", { key = "ctrl+b" })
+
+-- reload config
+rex.bind("ctrl+b>r", "client.config.reload")
+
+-- edit config, then reload it
+rex.action{
+  name  = "edit_config",
+  title = "Edit Rex Config",
+  run   = function(ctx, args)
+    local _, err = rex.session.new_window{
+      window_label = "init.lua",
+      layout = rex.layout.block{
+        flavor  = shell,
+        options = {
+          command = {
+            "sh", "-c",
+            '${EDITOR:-vim} "$HOME/.config/rex/init.lua" && rex config reload',
+          },
+        },
+      },
+    }
+    if err ~= nil then error(err, 0) end
+  end,
+}
+rex.bind("ctrl+b>e", "edit_config")
+
+-- -- sessions -----------------------------------------------------------------
+
+rex.bind("ctrl+b>ctrl+c", "session.new")
+rex.bind("ctrl+b>ctrl+f", "session.switch")
+rex.bind("ctrl+b>s", "session.switch")
+rex.bind("ctrl+b>shift+4", "session.rename")      -- $
+
+-- -- tabs (tmux windows) ------------------------------------------------------
+
+-- New tabs open in one known directory on every machine: $HOME by default.
+-- Override with REX_NEW_TAB_DIR, or the TMUX_NEW_WINDOW_DIR you may already
+-- export. Either must be in the Rex server's environment, which a shell's
+-- ~/.extra does not reach.
+rex.action{
+  name  = "new_tab_home",
+  title = "New Tab in Home Directory",
+  run   = function(ctx, args)
+    local dir = os.getenv("REX_NEW_TAB_DIR")
+      or os.getenv("TMUX_NEW_WINDOW_DIR")
+      or os.getenv("HOME")
+    local _, err = rex.session.new_window{
+      layout = rex.layout.block{ flavor = shell, options = { cwd = dir } },
+    }
+    if err ~= nil then error(err, 0) end
+  end,
+}
+rex.bind("ctrl+b>c", "new_tab_home")
+
+rex.bind("ctrl+b>tab", "client.navigate.back")    -- last-window, nearest match
+rex.bind("ctrl+b>ctrl+h", "client.tab.previous")
+rex.bind("ctrl+b>ctrl+l", "client.tab.next")
+rex.bind("ctrl+b>p", "client.tab.previous")
+rex.bind("ctrl+b>n", "client.tab.next")
+rex.bind("ctrl+b>,", "client.tab.rename")
+rex.bind("ctrl+b>shift+7", "client.tab.close")    -- &
+
+-- tabs count from 1, like base-index 1
+for i = 1, 9 do
+  rex.bind("ctrl+b>" .. i, "client.tab.goto", { index = i })
+end
+
+-- -- panes --------------------------------------------------------------------
+
+-- splits
+rex.bind("ctrl+b>-", "pane.split", { direction = "down" })
+rex.bind("ctrl+b>shift+-", "pane.split", { direction = "right" })    -- _
+rex.bind("ctrl+b>shift+\\", "pane.split", { direction = "right" })   -- |
+rex.bind("ctrl+b>shift+'", "pane.split", { direction = "down" })     -- "
+rex.bind("ctrl+b>shift+5", "pane.split", { direction = "right" })    -- %
+
+-- navigation (vim-style)
+rex.bind("ctrl+b>h", "pane.focus", { direction = "left" })
+rex.bind("ctrl+b>j", "pane.focus", { direction = "down" })
+rex.bind("ctrl+b>k", "pane.focus", { direction = "up" })
+rex.bind("ctrl+b>l", "pane.focus", { direction = "right" })
+
+-- resizing: one step per chord. A sequence does not repeat the way tmux's
+-- `bind -r` does, so the step is larger than tmux's two cells. `amount` is a
+-- percentage of the split.
+rex.bind("ctrl+b>shift+h", "pane.resize", { direction = "left", amount = 5 })
+rex.bind("ctrl+b>shift+j", "pane.resize", { direction = "down", amount = 5 })
+rex.bind("ctrl+b>shift+k", "pane.resize", { direction = "up", amount = 5 })
+rex.bind("ctrl+b>shift+l", "pane.resize", { direction = "right", amount = 5 })
+
+-- moving: Rex moves a pane in a direction where tmux swaps it with its
+-- neighbour (swap-pane -U / -D)
+rex.bind("ctrl+b>shift+,", "pane.move", { direction = "up" })        -- <
+rex.bind("ctrl+b>shift+.", "pane.move", { direction = "down" })      -- >
+
+rex.bind("ctrl+b>z", "pane.zoom")
+rex.bind("ctrl+b>x", "pane.close")
+
+-- copy mode
+rex.bind("ctrl+b>enter", "pane.copy_mode.enter")
+rex.bind("ctrl+b>[", "pane.copy_mode.enter")
+
+-- -- reader view ----------------------------------------------------------------
+
+-- prefix R: open the last reply of the Claude Code or Codex session in the
+-- focused pane as a reader page in the browser. tmux finds the transcript
+-- through @agent_transcript, which the agent hooks stamp on the window; here
+-- the session id comes from the record Rex keeps to resume the pane's agent,
+-- and ~/bin/reader-session finds the transcript and renders it.
+rex.action{
+  name  = "reader_view",
+  title = "Open Agent Reply in Reader",
+  run   = function(ctx, args)
+    if ctx.block_id == nil then error("reader: no focused pane", 0) end
+    local res, err = rex.block.call(terminal, "program_resume_records",
+      { block_id = ctx.block_id })
+    if res == nil then error("reader: " .. tostring(err), 0) end
+    local rec   -- the record Rex chose to resume, else the latest
+    for _, r in ipairs(res.records or {}) do
+      if rec == nil or not rec.chosen then rec = r end
+    end
+    if rec == nil then   -- Rex drops the record once the agent exits
+      error("reader: no Claude Code or Codex session running in this pane", 0)
+    end
+    local id
+    for _, word in ipairs(rec.command or {}) do
+      if word:match("^%x+%-%x+%-%x+%-%x+%-%x+$") then id = word end
+    end
+    if id == nil then
+      error("reader: no session id for " .. tostring(rec.program), 0)
+    end
+    -- An agent started with CLAUDE_CONFIG_DIR or CODEX_HOME keeps its
+    -- transcripts there. The Rex server doesn't have the pane's environment,
+    -- but a trusted record lists those variables as NAME=value entries.
+    local env = {}
+    for _, kv in ipairs(rec.env or {}) do
+      local name, value = kv:match("^([%w_]+)=(.*)$")
+      if (name == "CLAUDE_CONFIG_DIR" or name == "CODEX_HOME") and value ~= "" then
+        if value:sub(1, 1) ~= "/" and rec.cwd then value = rec.cwd .. "/" .. value end
+        env[name] = value
+      end
+    end
+    local out, xerr = rex.exec(
+      { os.getenv("HOME") .. "/bin/reader-session", rec.program, id },
+      { timeout = 60, env = env })
+    if out == nil then error("reader: " .. tostring(xerr), 0) end
+    if not out.ok then
+      error(out.stderr:match("[^\n]+") or "reader: failed", 0)
+    end
+  end,
+}
+rex.bind("ctrl+b>shift+r", "reader_view")
+
+-- -- start work on an issue -----------------------------------------------------
+
+-- prefix i: pick an open issue from any repo in your repos folder (~/Projects,
+-- or the path in the per-machine ~/.config/cwork/repos-dir; see
+-- bin/cwork-issues), then a kickoff prompt: none, one from the cwork library
+-- (`cprompt names`), or your own line.
+-- cwork then opens a tab in the repo's Rex session (focus stays here), makes
+-- the worktree there and starts Claude in it; any failure stays in that tab.
+-- An action may only run for 30 seconds, which is why the work happens in the
+-- tab (CWORK_LAUNCH=rex-tab) rather than here.
+local function last_line(text)
+  local last
+  for line in (text or ""):gmatch("[^\n]+") do
+    if line:match("%S") then last = line end
+  end
+  return last
+end
+
+local function run_bin(name, args, opts)
+  local argv = { os.getenv("HOME") .. "/bin/" .. name }
+  for _, a in ipairs(args) do argv[#argv + 1] = a end
+  local out, err = rex.exec(argv, opts)
+  if out == nil then error(name .. ": " .. tostring(err), 0) end
+  if not out.ok then
+    error(last_line(out.stderr) or (name .. ": exit " .. tostring(out.code)), 0)
+  end
+  return out
+end
+
+rex.action{
+  name  = "start_work",
+  title = "Start Work on Issue…",
+  run   = function(ctx, args)
+    local found = run_bin("cwork-issues", {}, { timeout = 20 })
+    local issues = rex.json.decode(found.stdout)
+    if issues == nil or #issues == 0 then error("start work: no open issues", 0) end
+    local skipped = {}   -- repos gh couldn't read, named in the filter's hint
+    for repo in found.stderr:gmatch("cwork%-issues: ([^:\n]+):") do
+      skipped[#skipped + 1] = repo
+    end
+
+    local items, by_id = {}, {}
+    for i, issue in ipairs(issues) do
+      local sub = issue.repo .. " #" .. tostring(issue.number)
+      if #(issue.labels or {}) > 0 then
+        sub = sub .. " · " .. table.concat(issue.labels, ", ")
+      end
+      by_id[tostring(i)] = issue
+      items[#items + 1] = {
+        id = tostring(i), title = issue.title, subtitle = sub,
+        icon = issue.in_progress and "branch" or "document",
+        detail = issue.in_progress and "in progress" or nil,
+      }
+    end
+    local hint = "Filter issues"
+    if #skipped > 0 then hint = hint .. " (couldn't read " .. table.concat(skipped, ", ") .. ")" end
+    local picked = rex.ui.pick{ title = "Start work on…", placeholder = hint, items = items }
+    if picked == nil then return end
+    local issue = by_id[picked]
+    local label = "#" .. tostring(issue.number) .. " " .. issue.title
+
+    local prompts = { { id = "none", title = "(none)", subtitle = "Claude starts with no prompt" } }
+    local names = run_bin("cprompt", { "names" }, { cwd = issue.path, timeout = 10 }).stdout
+    for name in names:gmatch("[^\n]+") do
+      prompts[#prompts + 1] = { id = "t:" .. name, title = name, icon = "document" }
+    end
+    prompts[#prompts + 1] = { id = "own", title = "Write your own…", icon = "plus" }
+    local choice = rex.ui.pick{ title = "Prompt for " .. label, items = prompts }
+    if choice == nil then return end
+
+    local cwork_args = { "-y" }
+    local text
+    if choice == "own" then
+      text = rex.ui.input{ title = "Prompt for " .. label,
+                           placeholder = "What should Claude do?", confirm = "Start" }
+      if text == nil then return end
+    elseif choice:sub(1, 2) == "t:" then
+      cwork_args[#cwork_args + 1] = "-t"
+      cwork_args[#cwork_args + 1] = choice:sub(3)
+    end
+    cwork_args[#cwork_args + 1] = tostring(issue.number)
+    if text ~= nil and text:match("%S") then cwork_args[#cwork_args + 1] = text end
+    run_bin("cwork", cwork_args,
+      { cwd = issue.path, env = { CWORK_LAUNCH = "rex-tab" }, timeout = 20 })
+  end,
+}
+rex.bind("ctrl+b>i", "start_work")
+
+-- clear screen + scrollback: drop the scrollback here, then return false so
+-- ctrl+l still reaches the program and it redraws. The terminal ignores the
+-- clear while a full-screen program, such as an editor, is running.
+rex.bind("ctrl+l", function(ctx, ev)
+  if ctx.block_id ~= nil then
+    rex.block.call(terminal, "clear", { block_id = ctx.block_id })
+  end
+  return false
+end)
