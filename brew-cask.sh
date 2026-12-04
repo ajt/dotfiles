@@ -10,14 +10,11 @@ CASKS=(
 
   # ─── Productivity ──────────────────────────────────────────────────
   1password
-  hazel                       # automated file organization
   slack
 
   # ─── Email ────────────────────────────────────────────────────────
-  mailmate
 
   # ─── Dev Tools ────────────────────────────────────────────────────
-  datagrip                    # JetBrains database IDE
   balsamiq-wireframes         # mockups / wireframing
   macdown                     # Markdown editor (note: cask sunsets Sep 2026)
 
@@ -25,7 +22,6 @@ CASKS=(
   protonvpn
 
   # ─── Media ─────────────────────────────────────────────────────────
-  spotify
   vlc
 
   # ─── Keyboard ──────────────────────────────────────────────────────

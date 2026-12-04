@@ -58,10 +58,8 @@ PACKAGES=(
   gnupg
 
   # ─── Files & Media ────────────────────────────────────────────────
-  imagemagick
   ffmpeg
   p7zip
-  rename
   pv                          # pipe viewer (progress)
   zstd
 
@@ -81,7 +79,6 @@ PACKAGES=(
   watch
   shellcheck                  # shell script linter
   stats
-  flowvision
 )
 
 brew install "${PACKAGES[@]}"
