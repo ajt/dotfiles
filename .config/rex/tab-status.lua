@@ -157,8 +157,12 @@ rex.on("session_view_changed", function(ctx)
   refresh_session(ctx.session_id)
 end)
 
--- Pick up what was already running when this started.
-local list = rex.call("session.list")
-for _, s in ipairs(list and list.sessions or {}) do
-  refresh_session(s.session_id)
-end
+-- Pick up what was already running when this started. From a timer, because
+-- the script is attached to the sessions only once its top level has run;
+-- before that, a call into a session is refused.
+rex.after(1, function()
+  local list = rex.call("session.list")
+  for _, s in ipairs(list and list.sessions or {}) do
+    refresh_session(s.session_id)
+  end
+end)

@@ -20,6 +20,7 @@ local function start()
   handlers, sets = {}, 0
   rex = {
     on = function(name, fn) handlers[name] = fn end,
+    after = function(_, fn) fn() end,
     call = function() return { sessions = { { session_id = "s" } } } end,
     session = {
       view = function()
