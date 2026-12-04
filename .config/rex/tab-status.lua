@@ -29,8 +29,10 @@ local seen = {}     -- window_id -> true once a done tab has been looked at
 local owner = {}    -- block_id -> window_id, from the last view of its session
 
 -- split("✅ build") -> "✅", "build". nil when the label has none of our glyphs.
+-- A glyph alone counts: that is the label of a tab with an empty title.
 local function split(label)
   for _, g in pairs(GLYPH) do
+    if label == g then return g, "" end
     if label:sub(1, #g + 1) == g .. " " then return g, label:sub(#g + 2) end
   end
 end
@@ -110,7 +112,7 @@ local function refresh(sid, win, active)
   local want
   if glyph then
     local text = base[id] == AUTO and title_of(sid, win) or base[id]
-    want = clip(glyph .. " " .. text)
+    want = text ~= "" and clip(glyph .. " " .. text) or glyph
   else
     want = base[id] == AUTO and "" or base[id]
   end

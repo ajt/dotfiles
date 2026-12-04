@@ -136,6 +136,16 @@ start()
 eq(wins[1].label, "build", "restart: stale glyph on a named tab removed")
 eq(wins[2].label, "Window 0000bbbb", "restart: stale glyph on an auto tab removed")
 
+-- A tab with no title gets the glyph alone, and it is not taken for a name.
+reset(); start()
+titles.b2 = ""
+status("b2", { { state = "error" } })
+eq(wins[2].label, "❌", "empty title: glyph alone")
+handlers["session_view_changed"]({ session_id = "s" }, {})
+eq(wins[2].label, "❌", "empty title: glyph not doubled")
+status("b2", {})
+eq(wins[2].label, "Window 0000bbbb", "empty title: back to Rex's naming")
+
 -- Long titles are cut to fit, on a character boundary.
 reset(); start()
 titles.b2 = string.rep("é", 200)
