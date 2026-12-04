@@ -278,12 +278,17 @@ end)
 -- tab-status.lua puts each program's state in front of its tab name. Rex sends
 -- no events to this file, so it runs as a script of its own, restarted on
 -- every load so `prefix r` picks up an edit to it. --autostart=false: at
--- server start, wait for this server rather than start another.
+-- server start, wait for this server rather than start another. The rex CLI
+-- is not on PATH on every machine, so fall back to the copy
+-- inside the app's server bundle.
 rex.exec.start({ "/bin/sh", "-c", [[
   f="$HOME/.config/rex/tab-status.lua"
   [ -f "$f" ] || exit 0
   PATH="$HOME/.local/bin:$PATH"
+  rex=$(command -v rex) ||
+    rex="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+  [ -x "$rex" ] || exit 0
   pkill -f 'rex .*do --all .*/tab-status[.]lua' 2>/dev/null  # [.]: can't match this sh
   sleep 2
-  exec rex --autostart=false do --all "$f"
+  exec "$rex" --autostart=false do --all "$f"
 ]] }, { detach = true, stdout = false, stderr = false })
