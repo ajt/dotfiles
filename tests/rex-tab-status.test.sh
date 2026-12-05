@@ -74,29 +74,29 @@ local function reset()
   records, titles, active = {}, { b2 = "⠂ Fix the login bug" }, "w2"
 end
 
--- A tab the user named keeps its name behind the glyph, and gets it back.
+-- A tab the user named keeps its name before the glyph, and gets it back.
 reset(); start()
 eq(wins[1].label, "build", "nothing reported: label untouched")
 eq(sets, 0, "nothing reported: no label set")
 status("b1", { { state = "blocked", kind = "permission" } })
-eq(wins[1].label, "✋ build", "permission prompt")
+eq(wins[1].label, "build 🔐", "permission prompt")
 status("b1", { { state = "blocked", kind = "question" } })
-eq(wins[1].label, "❓ build", "question")
+eq(wins[1].label, "build ❓", "question")
 status("b1", { { state = "working" } })
-eq(wins[1].label, "⏳ build", "working")
+eq(wins[1].label, "build", "working: no glyph")
 status("b1", { { state = "error" } })
-eq(wins[1].label, "❌ build", "error")
+eq(wins[1].label, "build ❌", "error")
 status("b1", { { state = "idle" } })
 eq(wins[1].label, "build", "idle: name restored")
 
 -- The most urgent record in the tab wins: other panes and child records count.
 status("b1", { { state = "working" }, { state = "blocked", kind = "permission", id = "child" } })
-eq(wins[1].label, "✋ build", "blocked child beats working root")
+eq(wins[1].label, "build 🔐", "blocked child beats working root")
 status("b1", { { state = "done" } })
 status("b1x", { { state = "working" } })
-eq(wins[1].label, "⏳ build", "working pane beats done pane")
+eq(wins[1].label, "build", "working pane beats done pane")
 status("b1x", {})
-eq(wins[1].label, "✅ build", "done shows once the other pane clears")
+eq(wins[1].label, "build ✅", "done shows once the other pane clears")
 
 -- done goes once the tab has been looked at, and stays gone.
 focus("w1")
@@ -105,7 +105,7 @@ focus("w2")
 eq(wins[1].label, "build", "done stays cleared after leaving")
 status("b1", { { state = "working" } })
 status("b1", { { state = "done" } })
-eq(wins[1].label, "✅ build", "a new done shows again")
+eq(wins[1].label, "build ✅", "a new done shows again")
 
 -- done on the tab you are looking at never shows.
 status("b2", { { state = "done" } })
@@ -113,10 +113,10 @@ eq(wins[2].label, "Window 0000bbbb", "done on the active tab: no glyph")
 
 -- A tab Rex names itself uses its title (spinner dropped), then goes back.
 status("b2", { { state = "error" } })
-eq(wins[2].label, "❌ Fix the login bug", "auto tab: glyph + title")
+eq(wins[2].label, "Fix the login bug ❌", "auto tab: title + glyph")
 titles.b2 = "✳ Ship it"
 handlers["terminal.title_changed"]({ session_id = "s", block_id = "b2" }, {})
-eq(wins[2].label, "❌ Ship it", "auto tab follows its title")
+eq(wins[2].label, "Ship it ❌", "auto tab follows its title")
 status("b2", {})
 eq(wins[2].label, "Window 0000bbbb", "auto tab: back to Rex's naming")
 
@@ -124,17 +124,31 @@ eq(wins[2].label, "Window 0000bbbb", "auto tab: back to Rex's naming")
 status("b1", { { state = "error" } })
 wins[1].label = "deploy"
 handlers["session_view_changed"]({ session_id = "s" }, {})
-eq(wins[1].label, "❌ deploy", "rename while decorated")
+eq(wins[1].label, "deploy ❌", "rename while decorated")
 status("b1", {})
 eq(wins[1].label, "deploy", "renamed tab restored to the new name")
 
 -- After a restart, glyphs left behind are cleaned up.
 reset()
-wins[1].label = "✅ build"
-wins[2].label = "⏳ Fix the login bug"
+wins[1].label = "build ✅"
+wins[2].label = "Fix the login bug ❌"
 start()
 eq(wins[1].label, "build", "restart: stale glyph on a named tab removed")
 eq(wins[2].label, "Window 0000bbbb", "restart: stale glyph on an auto tab removed")
+
+-- So is the hand an older version used for a permission.
+reset()
+wins[1].label = "build ✋"
+start()
+eq(wins[1].label, "build", "restart: old trailing hand removed")
+
+-- So are the glyphs an older version put in front, the hourglass included.
+reset()
+wins[1].label = "✅ build"
+wins[2].label = "⏳ Fix the login bug"
+start()
+eq(wins[1].label, "build", "restart: old leading glyph on a named tab removed")
+eq(wins[2].label, "Window 0000bbbb", "restart: old hourglass on an auto tab removed")
 
 -- A tab with no title gets the glyph alone, and it is not taken for a name.
 reset(); start()
@@ -150,7 +164,7 @@ eq(wins[2].label, "Window 0000bbbb", "empty title: back to Rex's naming")
 reset(); start()
 titles.b2 = string.rep("é", 200)
 status("b2", { { state = "error" } })
-eq(wins[2].label, "❌ " .. string.rep("é", 118), "long title clipped to 120 characters")
+eq(wins[2].label, string.rep("é", 118) .. " ❌", "long title clipped to 120 characters")
 
 print(n)
 LUA

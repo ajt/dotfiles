@@ -103,9 +103,10 @@ shells show as their own entries while they run. macOS notifications, the Dock
 badge and sounds for each state are under Settings → Notifications → Program
 Activity.
 
-The dot is easy to miss, so `.config/rex/tab-status.lua` also puts a glyph in
-front of the tab's name: ⏳ working, ✋ waiting on a permission, ❓ waiting on
-an answer, ❌ error, ✅ done (until you look at the tab). `init.lua` starts it
+The dot is easy to miss, so `.config/rex/tab-status.lua` also puts a glyph at
+the end of the tab's name for the states that need you: 🔐 waiting on a
+permission, ❓ waiting on an answer, ❌ error, ✅ done (until you look at the
+tab). Working gets none; Rex's animated dots show it. `init.lua` starts it
 as a background `rex do --all` script whenever the config loads, because Rex
 sends no events to `init.lua` itself. If it stops, glyphs stay as they were
 until `prefix r` starts it again.

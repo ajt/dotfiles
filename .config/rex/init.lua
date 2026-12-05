@@ -275,7 +275,7 @@ rex.bind("ctrl+l", function(ctx, ev)
   return false
 end)
 
--- tab-status.lua puts each program's state in front of its tab name. Rex sends
+-- tab-status.lua puts each program's state after its tab name. Rex sends
 -- no events to this file, so it runs as a script of its own, restarted on
 -- every load so `prefix r` picks up an edit to it. --autostart=false: at
 -- server start, wait for this server rather than start another. The rex CLI
