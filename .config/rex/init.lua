@@ -70,10 +70,22 @@ rex.action{
     local dir = os.getenv("REX_NEW_TAB_DIR")
       or os.getenv("TMUX_NEW_WINDOW_DIR")
       or os.getenv("HOME")
-    local _, err = rex.session.new_window{
+    local made, err = rex.session.new_window{
       layout = rex.layout.block{ flavor = shell, options = { cwd = dir } },
     }
     if err ~= nil then error(err, 0) end
+    -- The server makes the new tab the session's active one, but the app
+    -- keeps showing the tab it was on, so ask it to show the new one. Run
+    -- from the CLI (`rex do new_tab_home`) there may be no app to ask, so a
+    -- refusal only counts for a key or the palette.
+    local session = ctx.session_id or rex.session_id
+    if made ~= nil and made.window_id ~= nil and session ~= nil then
+      local ok, why = pcall(rex.client.queue, "session.select",
+        { session_id = session, window_id = made.window_id })
+      if not ok and (ctx.origin == "key" or ctx.origin == "palette") then
+        error("new tab opened, but the app could not show it: " .. tostring(why), 0)
+      end
+    end
   end,
 }
 rex.bind("ctrl+b>c", "new_tab_home")

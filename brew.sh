@@ -30,11 +30,11 @@ PACKAGES=(
   tree
   jq                          # JSON processor
   pandoc                      # Markdown → HTML (bin/reader-render)
+  glow                        # render Markdown in the terminal
 
   # ─── Git ───────────────────────────────────────────────────────────
   git
   gh                          # GitHub CLI
-  git-lfs
 
   # ─── Python ────────────────────────────────────────────────────────
   python
@@ -57,12 +57,6 @@ PACKAGES=(
   nmap
   gnupg
 
-  # ─── Files & Media ────────────────────────────────────────────────
-  ffmpeg
-  p7zip
-  pv                          # pipe viewer (progress)
-  zstd
-
   # ─── Database ──────────────────────────────────────────────────────
   sqlite
   libpq                       # PostgreSQL client libs (psycopg2 builds — no local server)
@@ -78,7 +72,6 @@ PACKAGES=(
   entr                        # run commands on file changes
   watch
   shellcheck                  # shell script linter
-  stats
 )
 
 brew install "${PACKAGES[@]}"

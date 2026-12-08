@@ -6,7 +6,7 @@
 CASKS=(
   # ─── Terminal & Dev ────────────────────────────────────────────────
   ghostty                     # terminal emulator (tmux-friendly)
-  docker
+  docker-desktop
 
   # ─── Productivity ──────────────────────────────────────────────────
   1password
@@ -16,13 +16,15 @@ CASKS=(
 
   # ─── Dev Tools ────────────────────────────────────────────────────
   balsamiq-wireframes         # mockups / wireframing
-  macdown                     # Markdown editor (note: cask sunsets Sep 2026)
 
   # ─── VPN ──────────────────────────────────────────────────────────
   protonvpn
 
   # ─── Media ─────────────────────────────────────────────────────────
   vlc
+
+  # ─── Menu bar ──────────────────────────────────────────────────────
+  stats                       # system monitor
 
   # ─── Keyboard ──────────────────────────────────────────────────────
   karabiner-elements
