@@ -89,7 +89,9 @@ tmux prefix chords for what both have: after `ctrl+b`, `c` `n` `p` `1`–`9` for
 tabs, `-` `_` `|` to split, `h` `j` `k` `l` to move, `H` `J` `K` `L` to resize,
 `z`, `x`, `r` to reload and `e` to edit. `ctrl+b c` opens new tabs in `$HOME`:
 `TMUX_NEW_WINDOW_DIR` in `~/.extra` doesn't reach the Rex server, which the app
-starts. `R` opens the focused agent's last reply in the reader, as in tmux.
+starts. `R` opens the focused agent's last reply in the reader, as in tmux;
+for a pane of a session on another host, it copies the transcript from that
+host first (`rex cp`).
 `i` stands in for valvonta's issue list (below). The other tmux-only extras
 have no Rex version: `prefix C-r` (the *Open in Reader* Quick Action does the
 same), the worktree notice (`prefix b`) and `prefix y`.
@@ -111,6 +113,10 @@ as a background `rex do --all` script whenever the config loads, because Rex
 sends no events to `init.lua` itself. If it stops, glyphs stay as they were
 until `prefix r` starts it again.
 
+Bindings for tools that aren't in this repo go in
+`~/.config/rex-local/init.lua`, which `init.lua` runs last when the file
+exists. It is yours and not tracked here; without it nothing changes.
+
 `ctrl+b i` starts work on an issue. It lists the open issues of every repo
 checked out directly in your repos folder (`bin/cwork-issues`): `~/Projects`,
 or the path on the first line of `~/.config/cwork/repos-dir`, a per-machine
@@ -124,6 +130,14 @@ something fails, the tab keeps the error and a shell. A repo with no
 `make worktree-add` target gets a plain `git worktree` beside it, in
 `<repo>-worktrees/<branch>`, branched from `origin/dev`, or the default
 branch when there is no `dev`.
+
+A link clicked in a program that captures the mouse, such as Claude Code in
+fullscreen, is opened by that program, on the machine it runs on. In a Rex
+pane `.exports` sets `BROWSER` to `bin/rex-browser`, which hands the link to
+the Rex app (`rex open`) so it opens in the browser of the machine you are
+sitting at, also from a session on another host. That needs Remote Control
+turned on in Rex.app (Settings → General); without it the link opens on the
+pane's machine, as before.
 
 tmux doesn't run inside Rex: both use `ctrl+b`, so Rex would take tmux's
 prefix. In a Rex pane the shell refuses `tmux`, `tmux new` and `tmux attach`
@@ -173,6 +187,7 @@ server's environment and `.zshrc` drops an inherited one. Activate a venv in
 the shell that needs it, or use `uv run`. (Only `VIRTUAL_ENV`-style venvs are
 covered; conda's `CONDA_PREFIX` is left alone.)
 - `~/.gitconfig.local` — git credentials, signing key
+- `~/.config/rex-local/init.lua` — Rex bindings for private or per-machine tools (see [Rex](#rex))
 - `~/.ssh/config` — SSH hosts
 
 ## Optional UTC clock in tmux

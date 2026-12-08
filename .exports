@@ -41,3 +41,11 @@ export DISABLE_AUTO_TITLE=true
 # ─── PATH additions ─────────────────────────────────────────────────
 # local bin
 export PATH="$HOME/bin:$HOME/.local/bin:$PATH"
+
+# ─── Rex ─────────────────────────────────────────────────────────────
+# In a Rex pane, programs that open links themselves (Claude Code, gh, ...)
+# send them to the machine the Rex app is on, which matters in a pane of a
+# session on another host. See bin/rex-browser.
+# Newer Rex versions set BROWSER=rex-open themselves; rex-browser does the
+# same and still opens the link when the app refuses.
+[[ -n ${REX_BLOCK-} && ( -z ${BROWSER-} || ${BROWSER-} == rex-open ) ]] && export BROWSER=rex-browser

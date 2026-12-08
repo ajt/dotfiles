@@ -1,0 +1,31 @@
+#!/bin/sh
+# rex-browser — open URLs in the browser of the machine the Rex app is on.
+#
+#   rex-browser URL...
+#
+# $BROWSER in a Rex pane (.exports). A program that captures the mouse, such
+# as Claude Code in fullscreen, opens a clicked link itself, on the machine it
+# runs on; in a pane of a session on another host that is the wrong machine.
+# `rex open` sends the link to the app that owns the pane instead. It needs
+# Remote Control turned on in Rex.app (Settings > General). When it can't be
+# used, the link opens on this machine, as it would without this script.
+[ $# -gt 0 ] || { echo "usage: rex-browser URL..." >&2; exit 2; }
+
+# The rex CLI is not on PATH on every machine: fall back to the copy inside
+# the app's server bundle, as .config/rex/init.lua does.
+rex=$(command -v rex) ||
+  rex="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+if [ -n "${REX_BLOCK-}" ] && [ -x "$rex" ]; then
+  if why=$("$rex" open "$@" 2>&1 >/dev/null); then exit 0; fi
+  echo "rex-browser: opening on this machine instead: ${why#Error: }" >&2
+fi
+
+if [ -x /usr/bin/open ]; then
+  exec /usr/bin/open "$@"
+fi
+# xdg-open may itself run $BROWSER, which is this script.
+status=0
+for url in "$@"; do
+  BROWSER='' xdg-open "$url" || status=$?
+done
+exit $status
