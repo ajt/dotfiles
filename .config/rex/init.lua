@@ -132,7 +132,9 @@ rex.bind("ctrl+b>[", "pane.copy_mode.enter")
 -- focused pane as a reader page in the browser. tmux finds the transcript
 -- through @agent_transcript, which the agent hooks stamp on the window; here
 -- the session id comes from the record Rex keeps to resume the pane's agent,
--- and ~/bin/reader-session finds the transcript and renders it.
+-- and ~/bin/reader-session finds the transcript and renders it. This file
+-- runs on the machine the app is on, so for a pane of a session on another
+-- host (ctx.server names it) reader-session first copies the transcript here.
 rex.action{
   name  = "reader_view",
   title = "Open Agent Reply in Reader",
@@ -166,9 +168,14 @@ rex.action{
         env[name] = value
       end
     end
-    local out, xerr = rex.exec(
-      { os.getenv("HOME") .. "/bin/reader-session", rec.program, id },
-      { timeout = 60, env = env })
+    local argv = { os.getenv("HOME") .. "/bin/reader-session" }
+    if ctx.server ~= nil then
+      argv[#argv + 1] = "-s"
+      argv[#argv + 1] = ctx.server
+    end
+    argv[#argv + 1] = rec.program
+    argv[#argv + 1] = id
+    local out, xerr = rex.exec(argv, { timeout = 60, env = env })
     if out == nil then error("reader: " .. tostring(xerr), 0) end
     if not out.ok then
       error(out.stderr:match("[^\n]+") or "reader: failed", 0)
@@ -292,3 +299,15 @@ rex.exec.start({ "/bin/sh", "-c", [[
   sleep 2
   exec "$rex" --autostart=false do --all "$f"
 ]] }, { detach = true, stdout = false, stderr = false })
+
+-- -- this machine's own config ------------------------------------------------
+
+-- ~/.config/rex-local/init.lua, when it exists, runs last: bindings for
+-- private or per-machine tools go there, not in this file. It lives outside
+-- ~/.config/rex because that directory is a link into the dotfiles repo.
+local machine = os.getenv("HOME") .. "/.config/rex-local/init.lua"
+local probe = io.open(machine, "r")
+if probe ~= nil then
+  probe:close()
+  dofile(machine)
+end
