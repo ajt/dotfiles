@@ -35,7 +35,6 @@ PACKAGES=(
   # ─── Git ───────────────────────────────────────────────────────────
   git
   gh                          # GitHub CLI
-  git-lfs
 
   # ─── Python ────────────────────────────────────────────────────────
   python
@@ -57,12 +56,6 @@ PACKAGES=(
   tailscale
   nmap
   gnupg
-
-  # ─── Files & Media ────────────────────────────────────────────────
-  ffmpeg
-  p7zip
-  pv                          # pipe viewer (progress)
-  zstd
 
   # ─── Database ──────────────────────────────────────────────────────
   sqlite
