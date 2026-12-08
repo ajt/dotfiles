@@ -30,6 +30,7 @@ PACKAGES=(
   tree
   jq                          # JSON processor
   pandoc                      # Markdown → HTML (bin/reader-render)
+  glow                        # render Markdown in the terminal
 
   # ─── Git ───────────────────────────────────────────────────────────
   git
@@ -78,7 +79,6 @@ PACKAGES=(
   entr                        # run commands on file changes
   watch
   shellcheck                  # shell script linter
-  stats
 )
 
 brew install "${PACKAGES[@]}"
