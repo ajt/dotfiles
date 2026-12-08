@@ -1,11 +1,7 @@
 # Create a new directory and enter it
+# (with several directories, enter the last one)
 md() {
-  mkdir -p "$@" && cd "$@"
-}
-
-# find shorthand (though `fd` is faster for most things)
-f() {
-  find . -name "$1" 2>&1 | grep -v 'Permission denied'
+  mkdir -p "$@" && cd "${@: -1}"
 }
 
 # cd into whatever is the forefront Finder window
@@ -27,10 +23,10 @@ cp_p() {
 
 # Pretty-print JSON (pipe or argument)
 json() {
-  if [ -p /dev/stdin ]; then
-    python3 -mjson.tool | bat -l json 2>/dev/null || python3 -mjson.tool
+  if [ $# -eq 0 ]; then
+    jq .
   else
-    python3 -mjson.tool <<< "$*" | bat -l json 2>/dev/null || python3 -mjson.tool <<< "$*"
+    jq . <<< "$*"
   fi
 }
 
@@ -49,36 +45,30 @@ whois() {
     domain=$1
   fi
   echo "Getting whois record for: $domain …"
-  /usr/bin/whois -h whois.internic.net "$domain" | sed '/NOTICE:/q'
+  /usr/bin/whois "$domain"
 }
 
-# Extract archives
+# Extract archives. macOS tar (bsdtar) reads 7z and most rar archives itself;
+# .tar.zst needs the zstd program, which brew.sh doesn't install.
 extract() {
   if [ -f "$1" ]; then
     case $1 in
       *.tar.bz2) tar xjf "$1"    ;;
       *.tar.gz)  tar xzf "$1"    ;;
       *.tar.xz)  tar Jxvf "$1"   ;;
-      *.tar.zst) tar --zstd -xf "$1" ;;
+      *.tar.zst)
+        if command -v zstd >/dev/null 2>&1; then tar --zstd -xf "$1"
+        else echo "extract: $1 needs zstd (brew install zstd)" >&2; return 1
+        fi ;;
       *.tar)     tar xf "$1"     ;;
       *.bz2)     bunzip2 "$1"    ;;
       *.gz)      gunzip "$1"     ;;
       *.zip)     unzip "$1"      ;;
-      *.7z)      7z x "$1"       ;;
-      *.rar)     unrar x "$1"    ;;
+      *.7z|*.rar) tar xf "$1"    ;;
       *)         echo "'$1' cannot be extracted via extract()" ;;
     esac
   else
     echo "'$1' is not a valid file"
-  fi
-}
-
-# animated gifs from any video
-gifify() {
-  if [[ -n "$1" ]]; then
-    ffmpeg -i "$1" -s 600x400 -pix_fmt rgb24 -r 10 -f gif - | gifsicle --optimize=3 --delay=3 > "$1.gif"
-  else
-    echo "usage: gifify <input_movie.mov>"
   fi
 }
 
@@ -89,11 +79,18 @@ port() {
 
 # Kill whatever's on a port
 killport() {
-  lsof -ti ":${1}" | xargs kill -9
+  [[ -n ${1-} ]] || { echo "usage: killport PORT" >&2; return 2; }
+  local -a pids
+  pids=(${(f)"$(lsof -ti ":$1")"})
+  (( ${#pids} )) || { echo "killport: nothing on port $1" >&2; return 1; }
+  kill -9 $pids
 }
 
-# quick docker cleanup
+# quick docker cleanup: removes every unused image, container, network and
+# anonymous volume, so it asks first
 docker-clean() {
+  read -q "?Delete all unused Docker images, containers, networks and anonymous volumes? [y/N] " || { echo; return 1; }
+  echo
   docker system prune -af --volumes
 }
 
