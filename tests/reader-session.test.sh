@@ -23,6 +23,12 @@ cat > "$tmp/bin/reader-render" <<STUB
 printf '%s\n' "\$*" > "$tmp/render.args"
 cat > "$tmp/render.stdin"
 STUB
+cat > "$tmp/bin/clip-reader" <<STUB
+#!/bin/sh
+printf '%s\n' "\$*" > "$tmp/clip.args"
+[ -n "\${FAIL_CLIP:-}" ] && { echo "pandoc not found" >&2; exit 1; }
+exit 0
+STUB
 chmod +x "$tmp/bin/"*
 
 id=3f2a9c1e-7b4d-4e8a-9c2f-1a2b3c4d5e6f
@@ -89,5 +95,37 @@ assert_contains "$r" "rc=1" "reader-last failure fails"
 assert_contains "$r" "reader: reader-last: no assistant reply" "reader-last's first error line is shown"
 case $r in *"second line"*) fail "only the first error line should be shown: [$r]" ;; esac
 [ -e "$tmp/render.args" ] && fail "rendered after reader-last failed"
+
+# --- -c: the clipboard (Rex's prefix C-r), the session's transcript first ---
+reset; command rm -f "$tmp/clip.args"
+r=$(run -c claude "$id")
+assert_contains "$r" "rc=0" "-c with a session succeeds"
+assert_contains "$(cat "$tmp/clip.args")" " -T $claude_t" "clip-reader gets the session's transcript"
+assert_contains "$(cat "$tmp/clip.args")" "-f " "clip-reader gets the clipboard snapshot"
+[ -e "$tmp/render.args" ] && fail "-c rendered the last reply"
+
+# no agent in the pane, an agent with no reader, a session with no transcript:
+# still the clipboard, without a transcript
+for args in "" "gemini $id" "claude 00000000-0000-0000-0000-000000000000"; do
+  command rm -f "$tmp/clip.args"
+  r=$(run -c $args)
+  assert_contains "$r" "rc=0" "-c [$args] succeeds"
+  case $(cat "$tmp/clip.args") in *-T*) fail "-c [$args] passed a transcript" ;; esac
+done
+
+r=$(FAIL_CLIP=1 run -c claude "$id")
+assert_contains "$r" "rc=1" "clip-reader failure fails"
+assert_contains "$r" "reader: pandoc not found" "clip-reader's error is shown"
+r=$(FAIL_CLIP=1 run -c)
+# a host that can't be read: the page still opens, and the reason is reported
+mkdir -p "$tmp/home/.local/bin"
+printf '#!/bin/sh\necho "Error: connection refused" >&2\nexit 1\n' > "$tmp/home/.local/bin/rex"
+chmod +x "$tmp/home/.local/bin/rex"
+command rm -f "$tmp/clip.args"
+r=$(run -c -s farbox claude "$id")
+assert_contains "$r" "rc=1" "-c reports a host it can't read"
+assert_contains "$r" "can't read the session on farbox: connection refused" "with the reason"
+[ -e "$tmp/clip.args" ] || fail "-c did not open the clipboard after a failed fetch"
+assert_contains "$r" "rc=1" "clip-reader failure fails with no session"
 
 pass

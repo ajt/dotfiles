@@ -73,4 +73,16 @@ Tanium: Run Gateway query  Query and variables
 Tanium: List endpoints  Optional partner"
 assert_fail bash -c 'printf "%s\n" "$1" | "$2" 2>/dev/null' _ "$mixed" "$here/../bin/reader-match"
 
+# --- --transcript FILE: a transcript outside ~/.claude (Rex fetches a remote
+# pane's from its host) is searched, first and whatever its age ---------------
+mkdir -p "$tmp/fetched"
+mv "$HOME/.claude/projects/p/s.jsonl" "$tmp/fetched/remote.jsonl"
+touch -t 202001010000 "$tmp/fetched/remote.jsonl"
+assert_fail bash -c 'printf "%s\n" "$1" | "$2" 2>/dev/null' _ "$clip" "$here/../bin/reader-match"
+out=$(printf '%s\n' "$clip" | "$here/../bin/reader-match" --path --transcript "$tmp/fetched/remote.jsonl")
+assert_eq "$?" 0 "copy matches in the given transcript"
+assert_eq "$(printf '%s\n' "$out" | head -1)" "$tmp/fetched/remote.jsonl" "--path names the given transcript"
+out=$(printf '%s\n' "$clip" | "$here/../bin/reader-match" --transcript "$tmp/gone.jsonl" --transcript "$tmp/fetched/remote.jsonl")
+assert_eq "$?" 0 "a missing --transcript is skipped"
+
 pass

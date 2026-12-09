@@ -7,6 +7,16 @@
 # finds it; otherwise `reader-clean` recovers what it can (glyphs, borders,
 # box tables -> Markdown). Inside tmux, prefix-R (reader-last) is the direct
 # lossless route for an agent's last reply.
+#
+#   clip-reader [-T TRANSCRIPT] [-f FILE]
+#
+# -T TRANSCRIPT: look the copied text up in this transcript before the recent
+# ones on this machine. Rex's prefix C-r (via reader-session -c) passes the
+# transcript of the focused pane's agent, which for a pane on another host is
+# a copy fetched from that host: the text was copied there, so no transcript
+# here has it.
+# -f FILE: the copied text is in FILE, not on the clipboard (reader-session
+# snapshots the clipboard before it fetches the transcript).
 set -u
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 # Automator runs this with no locale set, and pbpaste then writes every
@@ -18,7 +28,16 @@ case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
 esac
 dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
 
-text=$(pbpaste 2>/dev/null)
+first=() file=''
+while getopts 'T:f:' opt; do
+  case $opt in
+    T) first=(--transcript "$OPTARG") ;;
+    f) file=$OPTARG ;;
+    *) echo "usage: clip-reader [-T TRANSCRIPT] [-f FILE]" >&2; exit 2 ;;
+  esac
+done
+
+if [ -n "$file" ]; then text=$(cat -- "$file" 2>/dev/null); else text=$(pbpaste 2>/dev/null); fi
 # (not ${text//[[:space:]]/}: bash 3.2 takes ~10s on a few KB of non-ASCII text)
 if ! [[ $text =~ [^[:space:]] ]]; then
   osascript -e 'display notification "Clipboard has no text to read." with title "Open in Reader"' 2>/dev/null
@@ -28,7 +47,7 @@ fi
 # reader-match --label --path: line 1 the agent's name, line 2 the transcript
 # (reader-render -T reads the session's title, project and branch from it),
 # then the Markdown.
-if matched=$(printf '%s\n' "$text" | "$dir/reader-match" --label --path 2>/dev/null) && [ -n "$matched" ]; then
+if matched=$(printf '%s\n' "$text" | "$dir/reader-match" --label --path ${first[@]+"${first[@]}"} 2>/dev/null) && [ -n "$matched" ]; then
   source=${matched%%$'\n'*}
   rest=${matched#*$'\n'}
   transcript=${rest%%$'\n'*}
@@ -39,6 +58,7 @@ else
 fi
 if [ $? -ne 0 ]; then
   osascript -e "display notification \"${out//\"/}\" with title \"Open in Reader failed\"" 2>/dev/null
+  printf '%s\n' "$out" >&2
   exit 1
 fi
 exit 0

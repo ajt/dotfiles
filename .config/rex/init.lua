@@ -3,8 +3,8 @@
 -- Rex tabs, panes and sessions stand in for tmux windows, panes and sessions.
 -- tmux itself doesn't run inside Rex: both use ctrl+b, and the shell refuses to
 -- start it here (.functions). prefix i stands in for valvonta's issue list;
--- tmux's other extras (clipboard reader C-r, worktree notice b, y) have no Rex
--- version. Agent state on the tabs: Claude Code reports its own state to Rex
+-- tmux's other extras (worktree notice b, y) have no Rex version. Agent
+-- state on the tabs: Claude Code reports its own state to Rex
 -- (Program Status Protocol, OSC 7501), and Rex shows it as a dot on the tab,
 -- in the session picker (prefix s) and in the Activity sidebar (prefix a).
 -- tab-status.lua, started at the bottom of this file, adds a glyph to the tab
@@ -147,54 +147,93 @@ rex.bind("ctrl+b>[", "pane.copy_mode.enter")
 -- and ~/bin/reader-session finds the transcript and renders it. This file
 -- runs on the machine the app is on, so for a pane of a session on another
 -- host (ctx.server names it) reader-session first copies the transcript here.
+-- Only the machine the app is on needs these dotfiles; it needs this version
+-- of them, though, whichever machine the session is on.
+
+-- The agent in the pane: its program, its session id and the environment
+-- reader-session needs to find its transcript. nil and a reason when the
+-- pane has none.
+local function pane_agent(ctx)
+  local res, err = rex.block.call(terminal, "program_resume_records",
+    { block_id = ctx.block_id })
+  if res == nil then return nil, tostring(err) end
+  local rec   -- the record Rex chose to resume, else the latest
+  for _, r in ipairs(res.records or {}) do
+    if rec == nil or not rec.chosen then rec = r end
+  end
+  if rec == nil then   -- Rex drops the record once the agent exits
+    return nil, "no Claude Code or Codex session running in this pane"
+  end
+  local id
+  for _, word in ipairs(rec.command or {}) do
+    if word:match("^%x+%-%x+%-%x+%-%x+%-%x+$") then id = word end
+  end
+  if id == nil then
+    return nil, "no session id for " .. tostring(rec.program)
+  end
+  -- An agent started with CLAUDE_CONFIG_DIR or CODEX_HOME keeps its
+  -- transcripts there. The Rex server doesn't have the pane's environment,
+  -- but a trusted record lists those variables as NAME=value entries.
+  local env = {}
+  for _, kv in ipairs(rec.env or {}) do
+    local name, value = kv:match("^([%w_]+)=(.*)$")
+    if (name == "CLAUDE_CONFIG_DIR" or name == "CODEX_HOME") and value ~= "" then
+      if value:sub(1, 1) ~= "/" and rec.cwd then value = rec.cwd .. "/" .. value end
+      env[name] = value
+    end
+  end
+  return { program = rec.program, id = id, env = env }
+end
+
+-- reader-session [-c] [-s SERVER] [PROGRAM ID], agent being pane_agent's
+-- result or nil.
+local function reader_session(ctx, agent, clipboard)
+  local argv = { os.getenv("HOME") .. "/bin/reader-session" }
+  if clipboard then argv[#argv + 1] = "-c" end
+  if ctx.server ~= nil then
+    argv[#argv + 1] = "-s"
+    argv[#argv + 1] = ctx.server
+  end
+  if agent ~= nil then
+    argv[#argv + 1] = agent.program
+    argv[#argv + 1] = agent.id
+  end
+  local out, xerr = rex.exec(argv,
+    { timeout = 60, env = agent ~= nil and agent.env or {} })
+  if out == nil then error("reader: " .. tostring(xerr), 0) end
+  if not out.ok then
+    error(out.stderr:match("[^\n]+") or "reader: failed", 0)
+  end
+end
+
 rex.action{
   name  = "reader_view",
   title = "Open Agent Reply in Reader",
   run   = function(ctx, args)
     if ctx.block_id == nil then error("reader: no focused pane", 0) end
-    local res, err = rex.block.call(terminal, "program_resume_records",
-      { block_id = ctx.block_id })
-    if res == nil then error("reader: " .. tostring(err), 0) end
-    local rec   -- the record Rex chose to resume, else the latest
-    for _, r in ipairs(res.records or {}) do
-      if rec == nil or not rec.chosen then rec = r end
-    end
-    if rec == nil then   -- Rex drops the record once the agent exits
-      error("reader: no Claude Code or Codex session running in this pane", 0)
-    end
-    local id
-    for _, word in ipairs(rec.command or {}) do
-      if word:match("^%x+%-%x+%-%x+%-%x+%-%x+$") then id = word end
-    end
-    if id == nil then
-      error("reader: no session id for " .. tostring(rec.program), 0)
-    end
-    -- An agent started with CLAUDE_CONFIG_DIR or CODEX_HOME keeps its
-    -- transcripts there. The Rex server doesn't have the pane's environment,
-    -- but a trusted record lists those variables as NAME=value entries.
-    local env = {}
-    for _, kv in ipairs(rec.env or {}) do
-      local name, value = kv:match("^([%w_]+)=(.*)$")
-      if (name == "CLAUDE_CONFIG_DIR" or name == "CODEX_HOME") and value ~= "" then
-        if value:sub(1, 1) ~= "/" and rec.cwd then value = rec.cwd .. "/" .. value end
-        env[name] = value
-      end
-    end
-    local argv = { os.getenv("HOME") .. "/bin/reader-session" }
-    if ctx.server ~= nil then
-      argv[#argv + 1] = "-s"
-      argv[#argv + 1] = ctx.server
-    end
-    argv[#argv + 1] = rec.program
-    argv[#argv + 1] = id
-    local out, xerr = rex.exec(argv, { timeout = 60, env = env })
-    if out == nil then error("reader: " .. tostring(xerr), 0) end
-    if not out.ok then
-      error(out.stderr:match("[^\n]+") or "reader: failed", 0)
-    end
+    local agent, why = pane_agent(ctx)
+    if agent == nil then error("reader: " .. why, 0) end
+    reader_session(ctx, agent, false)
   end,
 }
 rex.bind("ctrl+b>shift+r", "reader_view")
+
+-- prefix C-r: open what you copied as a reader page (tmux: clip-reader). The
+-- clipboard is this machine's wherever the pane is, but the text copied out
+-- of an agent's TUI has lost its Markdown, and the transcript that still has
+-- it is on the pane's host. So the focused pane's agent goes along, and
+-- reader-session -c has its transcript searched first. A pane with no agent
+-- is fine: the copy is then looked up in this machine's transcripts only.
+rex.action{
+  name  = "reader_clipboard",
+  title = "Open Clipboard in Reader",
+  run   = function(ctx, args)
+    local agent
+    if ctx.block_id ~= nil then agent = pane_agent(ctx) end
+    reader_session(ctx, agent, true)
+  end,
+}
+rex.bind("ctrl+b>ctrl+r", "reader_clipboard")
 
 -- -- start work on an issue -----------------------------------------------------
 
