@@ -89,12 +89,12 @@ tmux prefix chords for what both have: after `ctrl+b`, `c` `n` `p` `1`–`9` for
 tabs, `-` `_` `|` to split, `h` `j` `k` `l` to move, `H` `J` `K` `L` to resize,
 `z`, `x`, `r` to reload and `e` to edit. `ctrl+b c` opens new tabs in `$HOME`:
 `TMUX_NEW_WINDOW_DIR` in `~/.extra` doesn't reach the Rex server, which the app
-starts. `R` opens the focused agent's last reply in the reader, as in tmux;
-for a pane of a session on another host, it copies the transcript from that
-host first (`rex cp`).
+starts. `R` opens the focused agent's last reply in the reader and `C-r` what
+you copied, as in tmux; for a pane of a session on another host, they copy the
+agent's transcript from that host first (`rex cp`). The Mac you are sitting at
+runs them, so it is the one that needs an up-to-date checkout of this repo.
 `i` stands in for valvonta's issue list (below). The other tmux-only extras
-have no Rex version: `prefix C-r` (the *Open in Reader* Quick Action does the
-same), the worktree notice (`prefix b`) and `prefix y`.
+have no Rex version: the worktree notice (`prefix b`) and `prefix y`.
 
 Agent state on the tabs needs no hooks in Rex. Claude Code reports its own
 state to Rex (the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status.md),

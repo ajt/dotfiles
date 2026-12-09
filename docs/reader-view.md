@@ -9,8 +9,8 @@ Style panel, highlights, and a SwiftRead-style speed reader.
 | From | Do this | What is rendered |
 |---|---|---|
 | tmux or Rex, in a Claude Code or Codex window or pane | `prefix R` | the last reply, from the agent's transcript (lossless) |
-| tmux, after copying text | `prefix C-r` | the copy, looked up in the transcripts so the original Markdown is used; otherwise cleaned up as well as possible |
-| anywhere, after copying text | the **Open in Reader** Quick Action (give it a global shortcut, see below) | same as `prefix C-r` |
+| tmux or Rex, after copying text | `prefix C-r` | the copy, looked up in the transcripts so the original Markdown is used; otherwise cleaned up as well as possible |
+| anywhere, after copying text | the **Open in Reader** Quick Action (give it a global shortcut, see below) | same as `prefix C-r`, except that for text copied from a Rex pane on another machine only Rex's `prefix C-r` finds the original Markdown (see below) |
 | a shell | `reader-render < notes.md`, `pbpaste \| reader-clean \| reader-render`, `reader-last TRANSCRIPT \| reader-render` | the Markdown on stdin |
 
 Every route ends in `reader-render`, which writes `/tmp/reader-<timestamp>.html`
@@ -52,6 +52,18 @@ quit and reopen it (tmux sessions survive a Ghostty restart: reattach with
 `tmux a`). Until then the key just reaches the app, which in a terminal
 clears the selection and does nothing else. Inside tmux, `prefix C-r` does
 the same job with no Services involvement.
+
+### Rex sessions on another machine
+
+Both Rex chords work in a pane of a session on another host. Rex for Mac runs
+the action on the Mac you are sitting at, from that Mac's `init.lua`, so that
+is the machine that needs these dotfiles (current ones) and `pandoc`; the
+host only has to run a Rex server. `reader-session` copies the agent's
+transcript from the host with `rex cp` and renders the copy: `prefix R` its
+last reply, `prefix C-r` the message the copied text came from. Without the
+transcript `prefix C-r` would only have the transcripts on your Mac to search,
+find nothing and fall back to the lossy clean-up. For `prefix C-r` the agent
+is the one in the focused pane, so copy and press it in the same pane.
 
 ### Copied text keeps its formatting
 
@@ -162,7 +174,7 @@ panel opens above the reader.
 | `bin/reader-clean` | lossy clean-up of copied terminal text |
 | `bin/clip-reader` | clipboard → `reader-match` or `reader-clean` → `reader-render` |
 | `bin/claude-tmux-state`, `bin/codex-tmux-hook` | stamp the transcript path on the tmux window for `prefix R` |
-| `bin/reader-session` | a session id → its transcript → `reader-last` → `reader-render`, for Rex's `prefix R` (`.config/rex/init.lua`) |
+| `bin/reader-session` | a session id → its transcript (fetched with `rex cp` from another host) → `reader-last` → `reader-render` for Rex's `prefix R`, or with `-c` → `clip-reader -T` for Rex's `prefix C-r` (`.config/rex/init.lua`) |
 | `services/Open in Reader.workflow` | the Quick Action, linked by `symlink-setup.sh` |
 
 Needs `pandoc` (in `brew.sh`) and the system `python3`. Nothing to install
