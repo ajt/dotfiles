@@ -212,3 +212,67 @@ dotfiles() {
     *) echo "usage: dotfiles update [--all|--dry-run|--since REV] | dotfiles cd" >&2; return 2 ;;
   esac
 }
+
+# --- open, from a Rex pane on another machine --------------------------------
+# In a pane of a session on another host, `open` would open the file on that
+# host, where nobody is looking. `rex open` sends files and URLs to the Mac the
+# Rex app is on instead (a file is downloaded there and the copy opened, so
+# edits don't come back). This wrapper uses it only when the app really is on
+# another machine: on the app's own Mac the real `open` shows the original.
+# Everything `rex open` can't take goes to the real `open` as before: flags
+# (-a, -R, ...), directories, paths that don't exist, a pane inside tmux, and
+# a `rex open` that fails (it needs Remote Control turned on in Rex.app,
+# Settings > General). `command open ...` skips the wrapper.
+
+# The rex CLI: on PATH, else the copy inside the app's server bundle (as
+# bin/rex-browser). Fails when there is neither.
+_rex_cli() {
+  local rex
+  rex=$(command -v rex 2>/dev/null) ||
+    rex="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+  [[ -x $rex ]] && print -r -- "$rex"
+}
+
+# If the Rex app that owns this pane runs on another machine, print its
+# client id and succeed. Its connection is then not a local socket, or is one
+# held by sshd for it; the app's own machine sees the app process itself.
+# Unknown counts as local.
+_rex_remote_app() {
+  local rex owner peer transport pid
+  rex=$(_rex_cli) && command -v jq >/dev/null 2>&1 || return 1
+  owner=$("$rex" block ls --json 2>/dev/null |
+    jq -r --arg b "$REX_BLOCK" '.blocks[]? | select(.block_id == $b) | .owner // empty') || return 1
+  [[ -n $owner ]] || return 1
+  peer=$("$rex" client ls --json 2>/dev/null |
+    jq -r --arg c "$owner" '.clients[]? | select(.client_id == $c) | .principal | "\(.transport // "") \(.pid // "")"') || return 1
+  transport=${peer%% *} pid=${peer#* }
+  [[ -n $transport ]] || return 1
+  if [[ $transport == unix ]]; then
+    [[ $pid == <-> && $(ps -o comm= -p "$pid" 2>/dev/null) == sshd* ]] || return 1
+  fi
+  print -r -- "$owner"
+}
+
+# True if every argument is something `rex open` takes: a file, or a URL.
+_rex_open_takes() {
+  local a
+  (( $# )) || return 1
+  for a in "$@"; do
+    [[ $a != -* ]] || return 1
+    [[ -f $a ]] || [[ ! -e $a && $a =~ '^[A-Za-z][A-Za-z0-9+.-]*:' ]] || return 1
+  done
+}
+
+open() {
+  local app why
+  if _in_rex && (( $# )) && app=$(_rex_remote_app); then
+    if _rex_open_takes "$@"; then
+      # -C: the app that was checked, whatever REX_CLIENT says
+      if why=$("$(_rex_cli)" -C "$app" open "$@" 2>&1 >/dev/null); then return 0; fi
+      print -u2 -r -- "open: opening on this machine instead: ${${why%%$'\n'*}#Error: }"
+    elif [[ -d ${@[-1]} ]]; then
+      print -u2 -r -- "open: a directory can't be sent to the Rex app; opening it on this machine ($(hostname -s))"
+    fi
+  fi
+  command open "$@"
+}
