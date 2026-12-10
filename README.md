@@ -139,6 +139,13 @@ sitting at, also from a session on another host. That needs Remote Control
 turned on in Rex.app (Settings → General); without it the link opens on the
 pane's machine, as before.
 
+`open` does the same for files. In a pane of a session on another host,
+`open report.pdf` (`.functions`) sends the file to the Mac you are sitting at
+with `rex open`, which downloads it there and opens the copy, so edits to it
+don't come back. It only does so when the Rex app really is on another
+machine; on the app's own Mac, and for directories, flags such as `-a` or
+when `rex open` fails, it is the ordinary `open`. `command open` skips it.
+
 tmux doesn't run inside Rex: both use `ctrl+b`, so Rex would take tmux's
 prefix. In a Rex pane the shell refuses `tmux`, `tmux new` and `tmux attach`
 (and `ta`); `tmux ls` and `tmux kill-server` still work, and `command tmux …`
